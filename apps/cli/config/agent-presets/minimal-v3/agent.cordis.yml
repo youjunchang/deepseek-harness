@@ -1,0 +1,81 @@
+# The `minimal-v3` agent preset: 极简V3 — 极简模式的常用工具增强版。
+#
+# 与 `minimal` 逐行一致：固定 persona（无运行时上下文、无压缩）、
+# 本地 fs realm（fs-local + str_replace_editor）。新增：
+#   - tool-pwsh：Windows 上的终端，替代 bash（win32 禁用 bash 系，非 win32 禁用 pwsh）
+#   - tool-fs（read / read_image / write / edit）：放进极简本地 fs realm，
+#     与 str_replace_editor 共用同一个 fs-local（同一文件系统）
+#   - tool-fs-search（glob / grep）：sampleOverCapGlobResults 显式设为 false
+#   - str_replace_editor 保留
+
+- id: persona
+  name: '@deepseek-ai/dsh-persona'
+  config:
+    text: You are a helpful software engineer assistant.
+    complete: true
+    includeRuntimeContext: false
+
+# 持久 shell 与极简相同，但按平台门控：bash 系（PTY + persistent）在 win32
+# 禁用，Windows 上由顶层的 tool-pwsh 承担终端职责。
+- id: persistent-shell
+  name: cordis:group
+  group: true
+  isolate:
+    terminals: true
+  config:
+    - id: pty
+      name: '@deepseek-ai/dsh-terminal'
+
+    - id: terminal-bash
+      name: '@deepseek-ai/dsh-terminal-bash'
+      disabled: !!js process.platform === 'win32'
+      config:
+        timeoutMs: 300000
+
+    - id: persistent-bash
+      name: '@deepseek-ai/dsh-tool-bash-persistent'
+      disabled: !!js process.platform === 'win32'
+      config:
+        timeoutMs: 300000
+        description: |-
+          Run commands in a bash shell
+          * When invoking this tool, the contents of the "command" parameter does NOT need to be XML-escaped.
+          * You don't have access to the internet via this tool.
+          * You do have access to a mirror of common linux and python packages via apt and pip.
+          * State is persistent across command calls and discussions with the user.
+          * To inspect a particular line range of a file, e.g. lines 10-25, try 'sed -n 10,25p /path/to/the/file'.
+          * Please avoid commands that may produce a very large amount of output.
+          * Please run long lived commands in the background, e.g. 'sleep 10 &' or start a server in the background.
+
+# Windows 终端：pwsh 替代 bash。复用宿主 shell/sandbox 栈，仅在 win32 挂载。
+- id: tool-pwsh
+  name: '@deepseek-ai/dsh-tool-pwsh'
+  disabled: !!js process.platform !== 'win32'
+
+# 本地文件系统与极简相同；tool-fs 放进本 realm，与 str_replace_editor
+# 共用同一个 fs-local 实例（同一文件系统）。
+- id: filesystem
+  name: cordis:group
+  group: true
+  isolate:
+    fs: true
+  config:
+    - id: fs-local
+      name: '@deepseek-ai/dsh-fs-local'
+      config:
+        cwd: !!js process.env.DSH_CWD ?? process.cwd()
+
+    - id: str-replace-editor
+      name: '@deepseek-ai/dsh-tool-str-replace-editor'
+      config:
+        maxOutputChars: 16000
+
+    - id: tool-fs
+      name: '@deepseek-ai/dsh-tool-fs'
+
+# glob/grep 走宿主 subprocess，置于 preset 顶层（与 standard 一致）；
+# 采样行为显式关闭：超过上限的 glob 结果不做跨顶层抽样。
+- id: tool-fs-search
+  name: '@deepseek-ai/dsh-tool-fs-search'
+  config:
+    sampleOverCapGlobResults: false

@@ -1,0 +1,3 @@
+name: 极简V3
+description: 极简模式的常用工具增强版：Windows 上提供 pwsh 终端替代 bash，并加入 read/write/edit 与 glob/grep，文件工具与 str_replace_editor 共用同一文件系统。
+order: 4
